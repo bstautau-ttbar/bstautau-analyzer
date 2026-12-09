@@ -237,6 +237,6 @@ colours['w']            = ROOT.TColor.GetColor("#717581")
 colours['dy']           = ROOT.TColor.GetColor("#e76300")
 colours['bstautau']     = ROOT.TColor.GetColor("#ffa90e")
 # jet hadronFlavour categories (flavor-based plotting mode)
-colours['b_jets']       = ROOT.kRed+1
+colours['b_jets']       = ROOT.kGreen+2
 colours['c_jets']       = ROOT.kAzure+2
-colours['light_jets']   = ROOT.kGreen+2
+colours['light_jets']   = ROOT.kRed-4

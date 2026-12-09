@@ -29,7 +29,7 @@ class plotting_kit:
     year            = 2018 
     channel         = None
     signal_scale    = 50.
-    mc_lumi_scale   = {'emu' : 1.0, 'ee' : 1.0, 'mumu': 1., 'e' : 1.0, 'mu' : 1.0 }  # DIRTY: apply scale to MC to match the lumi in processed data
+    mc_lumi_scale   = {'emu' : 0.9, 'ee' : 1.0, 'mumu': 1.0, 'e' : 1.0, 'mu' : 1.0 }  # DIRTY: apply scale to MC to match the lumi in processed data
 
     y_headroom_lin  = 1.5   # multiply the peak bin by this for a linear-scale frame
     y_headroom_log  = 100.  # log scale needs decades of headroom, not a percentage
@@ -46,7 +46,7 @@ class plotting_kit:
         #'j_tauhtauh_CR'     : [0.6, 1.0],
         #'j_tauhtaue_CR'     : [0.6, 1.0],
         #'j_tauhtaumu_CR'    : [0.6, 1.0],
-        #'j_Mreg'            : [0.,  5.]
+        'j_Mreg'            : [0.,  5.]
     }
 
     output_dir       = './plots'
@@ -139,8 +139,8 @@ class plotting_kit:
     def unpack_histogram_info(self, hinfo):
         pass
 
-    def save_plot_version(self, canv, outname):
-        base_path = os.path.join(self.out_plot_base_path, 'bstautau_scaled', 'lin')
+    def save_plot_version(self, canv, outname, logscale=False):
+        base_path = os.path.join(self.out_plot_base_path, 'bstautau_scaled', 'log' if logscale else 'lin')
         for fmt in self._out_formats :
             canv.SaveAs(os.path.join(base_path,fmt, f'{outname}.{fmt}'))
     
@@ -224,7 +224,7 @@ class plotting_kit:
             hist.SetMarkerStyle(20 if is_data else 0)
             hist.SetMarkerSize(1.0 if is_data else 0)
     
-    def create_legend(self, hname, xylow_xyhigh=(0.30,.65,.95,.90)):
+    def create_legend(self, hname, xylow_xyhigh=(0.40,.65,.95,.90)):
         """Create a legend for the histograms."""
         leg = ROOT.TLegend(*xylow_xyhigh)
         leg.SetBorderSize(0)
@@ -447,7 +447,7 @@ class plotting_kit:
         return h
 
     def get_stat_unc(self, stack):
-        """ 
+        """
         MC stat-uncertainty band around 1, built from a THStack's total.
         """
         h_total = self.get_mc_total(stack)
@@ -458,6 +458,18 @@ class plotting_kit:
             band.SetBinContent(i, 1.)
             band.SetBinError(i, rel_err)
         return self._style_stat_band(band)
+
+    def _get_log_ymin(self, mc_stack, data_stck, signal_h):
+        """ smallest positive bin among the drawn histograms, used as the
+        main-pad y_min on a log axis (0 is not a valid log-scale bound) """
+        candidates = []
+        for stack in (mc_stack, data_stck):
+            if stack.GetStack() and stack.GetStack().Last():
+                h = stack.GetStack().Last()
+                candidates += [h.GetBinContent(i) for i in range(1, h.GetNbinsX() + 1) if h.GetBinContent(i) > 0]
+        if signal_h is not None:
+            candidates += [signal_h.GetBinContent(i) for i in range(1, signal_h.GetNbinsX() + 1) if signal_h.GetBinContent(i) > 0]
+        return math.exp(int(math.log(min(candidates)))) if candidates else 1e-3
 
     def _draw_and_save_stack(self, hname, xlabel, ytitle, logscale, mc_stack, data_stck, signal_h, scaled_signal_h, leg, scratch):
         """ 
@@ -486,14 +498,17 @@ class plotting_kit:
         x_min = mc_stack.GetXaxis().GetXmin()
         x_max = mc_stack.GetXaxis().GetXmax()
 
+        y_min = self._get_log_ymin(mc_stack, data_stck, signal_h) if logscale else 0.
+
         # create canvas
         c = cms.cmsDiCanvas(f"c_{self.channel}_{hname}",
                             x_min = x_min, x_max = x_max,
-                            y_min = 0., y_max = max_y,
+                            y_min = y_min, y_max = max_y,
                             r_min = 0.6, r_max = 1.4,
                             nameXaxis = xlabel, nameYaxis = ytitle, nameRatio = "Data/MC",
                             square = False, iPos=11, extraSpace=0, scaleLumi=1
         )
+        c.cd(1).SetLogy(logscale)
 
         # --- main pad ---
         c.cd(1)
@@ -535,7 +550,7 @@ class plotting_kit:
             ratio_h.SetMarkerStyle(20)
             ratio_h.Draw("EP same")
 
-        self.save_plot_version(c, hname)
+        self.save_plot_version(c, hname, logscale)
         c.Close()
 
     def process_histograms(self):
@@ -585,7 +600,7 @@ class plotting_kit:
                 print(f" [PlottingKit|flavor] ({i+1}/{len(self.config_hists)}) - {hname} ...")
 
                 self.apply_style(hname, xlabel, "Jets") # here histograms list get merged
-                leg = self.create_legend(hname, (0.45, 0.65, 0.95, 0.90))
+                leg = self.create_legend(hname, (0.50, 0.65, 0.95, 0.90))
                 mc_stack, data_stck, signal_h, scaled_signal_h = self.create_flavor_stack(hname)
 
                 self._draw_and_save_stack(hname, xlabel, "Jets", logscale, mc_stack, data_stck, signal_h, scaled_signal_h, leg, scratch)
