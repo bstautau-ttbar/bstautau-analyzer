@@ -110,7 +110,7 @@ if __name__ == "__main__":
         print(f"> {outname}")
 
         # legend
-        legend = ROOT.TLegend(0.45, 0.75, 0.9, 0.9)
+        legend = ROOT.TLegend(0.50, 0.75, 0.9, 0.9)
         legend.SetBorderSize(0)
         legend.SetFillStyle(0)
         legend.SetTextFont(42)
@@ -168,13 +168,14 @@ if __name__ == "__main__":
     # --- efficiency (1D) ---
     for outname, clist in compare.items():
         # legend
-        legend = ROOT.TLegend(0.45, 0.75, 0.9, 0.9)
+        legend = ROOT.TLegend(0.50, 0.73, 0.83, 0.9)
         legend.SetBorderSize(0)
         legend.SetFillStyle(0)
         legend.SetTextFont(42)
-        legend.SetTextSize(0.032)
-        
+        legend.SetTextSize(0.028)
+
         tokeep = [] # keep alive
+        h_ref_total = None
         i = 0
         #for file, label, histo in zip(files, labels, clist):
         for h_cfg in clist:
@@ -183,12 +184,17 @@ if __name__ == "__main__":
             file    = files[index]
             label   = ' '.join([labels[index], h_cfg[1]])
             print(f"   - {label} {h_cfg[1]}")
-            
+
             f = ROOT.TFile(file)
             h_den = f.Get(ref)
             h_num = f.Get(hname)
-            
-        
+
+            if h_ref_total is None:
+                h_ref_total = h_den.Clone(f"h_ref_total_{outname}")
+                h_ref_total.SetDirectory(0)
+                h_ref_total = norm_hist(h_ref_total)
+
+
             g_eff = ROOT.TGraphAsymmErrors(h_num, h_den, "cp")
             g_eff.SetName(f"graph_{hname}_{label}")
             style_efficiency(g_eff, color=palette[i % len(palette)], marker=20)
@@ -200,14 +206,32 @@ if __name__ == "__main__":
             legend.AddEntry(g_eff, label, "lp")
             i += 1
 
-        canv = cms.cmsCanvas(f'c_{outname}', 
-                             x_lo, x_hi, y_lo, y_hi, 
+        canv = cms.cmsCanvas(f'c_{outname}',
+                             x_lo, x_hi, y_lo, y_hi,
                              "p^{gen}_{T}(B_{s}) (GeV)", "matched fraction",
-                             square=False, 
+                             square=False,
                              extraSpace=0.0, iPos=11
                             )
 
         canv.cd()
+        if h_ref_total:
+            scale = 0.9 / h_ref_total.GetMaximum()
+            h_ref_scaled = h_ref_total.Clone(f"h_ref_scaled_{outname}")
+            h_ref_scaled.SetDirectory(0)
+            h_ref_scaled.Scale(scale)
+
+            cms.cmsDraw(h_ref_scaled, "hist",
+                        marker = 0,
+                        msize  = 0,
+                        mcolor = palette[4],
+                        lcolor = palette[4],
+                        lwidth = 0,
+                        fstyle = 1001,
+                        fcolor = palette[4],
+                        alpha  = 0.4
+            )
+            legend.AddEntry(h_ref_scaled, "total B_{s}", "f")
+
         line = ROOT.TLine(x_lo, 1, x_hi, 1)
         line.SetLineColor(ROOT.kBlack)
         line.SetLineStyle(ROOT.kDashed)
